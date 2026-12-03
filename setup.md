@@ -278,6 +278,31 @@ Host <name>
     - command ruleでは`aws`全体ではなく、`aws-readonly`だけを許可する
 - Betaのcustom permission profileを使い、旧式の`sandbox_mode`とは併用しない
 
+#### iTerm2での完了・承認通知
+
+- ターミナルで `codex` を起動し、作業の完了と操作の承認リクエストをiTerm2の通知に出す
+- macOSの「システム設定 → 通知 → iTerm2」で「通知を許可」をオンにする
+- iTerm2で使用するプロファイルの「Terminal → Notification Center alerts」を有効にする
+- `~/.codex/config.toml` の `[tui]` に次の設定を加える
+    - `agent-turn-complete` はターン完了の通知
+    - `approval-requested` は操作の承認を求める通知
+    - `osc9` を指定すると、Codexのターミナル画面が通知をiTerm2へ渡す
+    - `always` を指定すると、Codexを表示しているときも通知を出す
+
+```toml
+[tui]
+notifications = ["agent-turn-complete", "approval-requested"]
+notification_method = "osc9"
+notification_condition = "always"
+```
+
+- iTerm2の通知をクリックすると、通知を発行したタブに戻る
+- Codexのターミナル画面は、goalが継続中と認識している間はターン完了通知を抑える
+    - 承認リクエストはgoalの途中でも通知の対象
+    - [Codex 0.173.0のターン完了時の通知処理](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/tui/src/chatwidget/turn_runtime.rs#L225)
+- 通知には `[tui]` の設定を使い、トップレベルの `notify` は設定しない
+    - [Codexの通知設定](https://learn.chatgpt.com/docs/config-file/config-advanced#notify-vs-tuinotifications)
+
 #### ~/.codex/AGENTS.md
 
 - Codexの既定の挙動や設定で実現できない、常時適用する指示だけを書く
