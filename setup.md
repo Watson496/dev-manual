@@ -278,6 +278,19 @@ Host <name>
     - command ruleでは`aws`全体ではなく、`aws-readonly`だけを許可する
 - Betaのcustom permission profileを使い、旧式の`sandbox_mode`とは併用しない
 
+#### Codexのstatusline
+
+- `~/.codex/config.toml` の `[tui]` に次の設定を加える。`[tui]` がある場合は既存の節に `status_line` を追加する
+- ターミナルで `codex` を起動すると、画面下部に作業ディレクトリ、Gitブランチ、モデル名とreasoning effort、コンテキスト使用率、スレッド名がこの順に表示される
+
+```toml
+[tui]
+status_line = ["current-dir", "git-branch", "model-with-reasoning", "context-used", "thread-name"]
+```
+
+- 起動中に項目や順序を変更する場合は `/statusline` を開き、選択を確定すると設定が保存される
+    - [Codex CLIの `/statusline`](https://learn.chatgpt.com/docs/developer-commands?surface=cli#configure-footer-items-with-statusline)
+
 #### iTerm2での完了・承認通知
 
 - ターミナルで `codex` を起動し、作業の完了と操作の承認リクエストをiTerm2の通知に出す
@@ -320,6 +333,25 @@ notification_condition = "always"
 ### Claude Code
 
 - 公式のインストーラーで入れた`~/.local/bin/claude`を使う（自動で更新される）
+
+#### Claude Codeのstatusline
+
+- [him0/claude-code-statusline](https://github.com/him0/claude-code-statusline) を `npx` 経由で使う。Node.js 18以上と `npx` が必要
+- `~/.claude/settings.json` のトップレベルに `statusLine` を追加する。プロンプトキャッシュの残り時間を更新するため、`refreshInterval` を60秒に設定する
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "npx him0/claude-code-statusline --pr-title",
+    "refreshInterval": 60
+  }
+}
+```
+
+- `claude` の画面下部にリポジトリ名または作業ディレクトリ、Gitブランチ、モデル名とeffort、コンテキスト使用量、トークン使用量、セッションの経過時間と費用などを表示する
+- `--pr-title` を指定すると、現在のブランチにオープン中のPRがある場合にPRタイトルと番号を別の行に表示する。PR情報の取得には認証済みの `gh` が必要
+    - [Claude Codeのstatusline設定](https://code.claude.com/docs/en/statusline)
 
 #### Claude CodeのiTerm2通知
 
