@@ -320,8 +320,6 @@ worktreeを使うよう明示された場合、通常の`git worktree`で`<repo>
 ### Claude Code
 
 - 公式のインストーラーで入れた`~/.local/bin/claude`を使う（自動で更新される）
-- `~/.zshrc`の`claude`関数から起動し、Claude Codeと子プロセスにプロセス数の上限2,000を設定する
-    - 異常に子プロセスが増えた場合に、PC全体へ影響が広がるのを防ぐ
 
 #### Claude CodeのiTerm2通知
 
