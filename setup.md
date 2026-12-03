@@ -278,6 +278,32 @@ Host <name>
     - command ruleでは`aws`全体ではなく、`aws-readonly`だけを許可する
 - Betaのcustom permission profileを使い、旧式の`sandbox_mode`とは併用しない
 
+#### iTerm2での完了・承認通知
+
+- ターミナルで `codex` を起動し、作業の完了と操作の承認リクエストをiTerm2の通知に出す
+- macOSの「システム設定 → 通知 → iTerm2」で「通知を許可」をオンにする
+- iTerm2で使用するプロファイルの「Terminal → Notification Center alerts」を有効にする
+- `~/.codex/config.toml` の `[tui]` に次の設定を加える
+    - `[tui]` がある場合は既存の節に各キーを設定する
+    - `agent-turn-complete` はターン完了の通知
+    - `approval-requested` は操作の承認を求める通知
+    - `osc9` を指定すると、Codexのターミナル画面が通知をiTerm2へ渡す
+    - `always` を指定すると、Codexを表示しているときも通知を出す
+
+```toml
+[tui]
+notifications = ["agent-turn-complete", "approval-requested"]
+notification_method = "osc9"
+notification_condition = "always"
+```
+
+- iTerm2の通知をクリックすると、通知を発行したタブに戻る
+- Codexのターミナル画面は、goalが継続中と認識している間はターン完了通知を抑える
+    - 承認リクエストはgoalの途中でも通知の対象
+    - [Codex 0.173.0のターン完了時の通知処理](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/tui/src/chatwidget/turn_runtime.rs#L225)
+- 通知には `[tui]` の設定を使い、トップレベルの `notify` は設定しない
+    - [Codexの通知設定](https://learn.chatgpt.com/docs/config-file/config-advanced#notify-vs-tuinotifications)
+
 #### ~/.codex/AGENTS.md
 
 - Codexの既定の挙動や設定で実現できない、常時適用する指示だけを書く
@@ -296,6 +322,111 @@ worktreeを使うよう明示された場合、通常の`git worktree`で`<repo>
 - 公式のインストーラーで入れた`~/.local/bin/claude`を使う（自動で更新される）
 - `~/.zshrc`の`claude`関数から起動し、Claude Codeと子プロセスにプロセス数の上限2,000を設定する
     - 異常に子プロセスが増えた場合に、PC全体へ影響が広がるのを防ぐ
+
+#### Claude CodeのiTerm2通知
+
+- macOSとiTerm2で通知を許可する箇所は、[Codexの通知設定](#iterm2での完了承認通知)と共通
+- `~/.claude/hooks` を作り、次のスクリプトを `~/.claude/hooks/notify.sh` に保存する
+- スクリプトは通知文をOSC 9に変換し、`terminalSequence` としてClaude Codeに返す
+    - Claude Codeが対話セッションの端末に書き出した通知をiTerm2が表示する
+    - iTerm2の通知をクリックすると、通知を発行したタブに戻る
+    - [Claude Codeの端末通知フックの仕様](https://code.claude.com/docs/en/hooks#emit-terminal-notifications)
+
+```bash
+#!/bin/bash
+input=$(cat)
+jqr() { printf '%s' "$input" | jq -r "$1" 2>/dev/null; }
+
+event=$(jqr '.hook_event_name // ""')
+project=$(basename "$(jqr '.cwd // ""')")
+title="Claude Code — ${project:-unknown}"
+log="$HOME/.claude/hooks/notify.log"
+
+# 配列と、配列を値に持つオブジェクトの両方から、実行中の項目を数える。
+count_expr='
+  def items: if type == "array" then .[]
+             elif type == "object" then (.[] | if type == "array" then .[] else . end)
+             else empty end;
+  [ items | select((.status? // "") | test("^(completed|failed|killed|stopped|cancelled)$") | not) ] | length'
+
+notify() {
+  jq -nc --arg message "$title: $1" '
+    ($message | gsub("[\\x00-\\x1f\\x7f-\\x9f]"; " ")) as $text
+    | {terminalSequence: ("\u001b]9;" + $text + "\u001b\\")}'
+}
+
+case "$event" in
+  Notification)
+    notify "$(jqr '.message // "Input needed"')"
+    ;;
+  Stop)
+    tasks=$(printf '%s' "$input" | jq "(.background_tasks // []) | $count_expr" 2>/dev/null || echo 0)
+    crons=$(printf '%s' "$input" | jq "(.session_crons // []) | $count_expr" 2>/dev/null || echo 0)
+    if [ "${tasks:-0}" -gt 0 ] || [ "${crons:-0}" -gt 0 ]; then
+      decision="suppressed (tasks=$tasks crons=$crons)"
+    else
+      msg=$(jqr '.last_assistant_message // "" | gsub("\\s+"; " ") | .[0:80]')
+      notify "${msg:-Task completed}"
+      decision="notified"
+    fi
+    printf '%s Stop %s %s: %s\n' "$(date '+%F %T')" "$project" "$decision" \
+      "$(jqr '{background_tasks, session_crons} | tostring' | cut -c1-500)" >> "$log"
+    ;;
+  StopFailure)
+    err=$(jqr '[.error_type, .error_message] | map(select(. != null and . != "")) | join(": ")')
+    notify "Stopped with error${err:+ — $err}"
+    ;;
+esac
+
+exit 0
+```
+
+- `~/.claude/settings.json` に次のフックを設定する
+    - 既存のファイルがある場合は、`hooks` の該当イベントに通知用の定義を加える
+    - 同じ通知用の定義は各イベントに1つずつ置く
+    - `Notification` は承認や入力を求める通知を対象にする
+    - `Stop` はターンが完了したときに通知する
+        - バックグラウンドタスクやセッション内の定期処理が残っている場合は通知を見送る
+    - `StopFailure` はAPIエラーでターンが止まったときに通知する
+    - `terminalSequence` を出力するフックは同期実行する
+
+```json
+{
+  "hooks": {
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|quota_auto_resume_stale|quota_auto_resume_disabled",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/notify.sh\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/notify.sh\""
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/notify.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}
+```
 
 ## zshの履歴
 
