@@ -76,6 +76,7 @@
 
 - 自分が使うための枠
 - `<repo>`、`<repo>2`、`<repo>3`……をgit worktreeで作る
+- 枠で立ち上げたcoding agentは、その枠で作業する
 - 枠ごとにVS Codeのworkspace（`<repo>2.code-workspace`など）を対応させる
 - 枠ごとに待機用のブランチ`_<repo>`、`_<repo>2`……を用意している
     - 同じブランチを複数のworktreeに同時にcheckoutできないため
@@ -91,14 +92,21 @@
 
 ### 一時worktree
 
-- ユーザーがworktreeを使うよう明示した場合だけ、coding agentが通常の`git worktree`で作る
+- 同じ枠のcoding agentに別の作業を並行してさせ、作業中のものと競合する場合は、一時worktreeを使う
+    - 同じセッションでも、別のセッションでも同じ
+    - 競合するかどうかは、agentが判断してよい
+    - ユーザーの指示があれば、そちらを優先する
+    - 空いているように見える番号付きの枠は使わない。作業中の枠に干渉しないようにするため
 - 置き場所はagentごとに分ける
     - Claude Code：`<repo>/.claude/worktrees/<name>/`
     - Codex：`<repo>/.codex/worktrees/<name>/`
-- agentが既存の番号付きの枠を並行作業先として使うことはない
-- ブランチ名はリポジトリの方針に従い、作業内容を表す名前にする
-    - 実行したagentを理由に`claude/`、`codex/`、`worktree-`などのprefixを付けない
-- 一時worktreeが不要になったときは、agentまたはユーザーが削除する
+- 作り方は問わない。agentのworktree機能でも、通常の`git worktree`でもよい
+    - サブエージェントをworktreeで動かす場合も、ここに作られる
+- ローカルにある間は、ブランチ名に`claude/`、`codex/`、`worktree-`などのprefixが付いていてもよい
+- pushやPRの作成の前に、ブランチをリポジトリの方針に従って、作業内容を表す名前に付け直す
+- 一時worktreeは、不要になったら放置せずに消す
+    - サブエージェントのworktreeも同じ
+    - ブランチごと消すか、worktreeだけ外してローカルブランチとして残すかは、そのときに決める
 - `.claude/worktrees/`と`.codex/worktrees/`は`~/.config/git/ignore`でgitの管理対象から外す
 
 ## _tmp
